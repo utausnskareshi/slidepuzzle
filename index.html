@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+<title>スライドパズル</title>
+<style>
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #e0e0e0;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+h1 {
+  font-size: clamp(1.2rem, 4vw, 1.8rem);
+  margin-bottom: 0.5rem;
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+
+.info {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 0.8rem;
+  font-size: clamp(0.85rem, 2.5vw, 1rem);
+  opacity: 0.85;
+}
+
+.board-container {
+  position: relative;
+  width: min(85vw, 85vh, 400px);
+  height: min(85vw, 85vh, 400px);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  background: #2a2a4a;
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+/* 各タイル - 絵文字の一部を背景画像として表示 */
+.tile {
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.12s ease-out;
+  position: relative;
+  overflow: hidden;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* モノクロフィルター（未完成時） */
+  filter: grayscale(1) brightness(0.8);
+}
+
+.tile:active {
+  transform: scale(0.95);
+}
+
+.tile.empty {
+  background: transparent !important;
+  cursor: default;
+  filter: none;
+}
+
+/* タイル番号（左上に小さく表示） */
+.tile-number {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: clamp(0.5rem, 1.5vw, 0.7rem);
+  opacity: 0.5;
+  font-family: monospace;
+  color: #fff;
+  text-shadow: 0 0 3px rgba(0,0,0,0.8);
+  z-index: 1;
+}
+
+/* 完成時のカラー表示 */
+.board.solved .tile {
+  filter: none;
+}
+
+.board.solved .tile.empty {
+  background: transparent !important;
+}
+
+/* 完成メッセージ */
+.overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: 12px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  z-index: 10;
+  animation: fadeIn 0.5s ease;
+}
+
+.overlay.show {
+  display: flex;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.overlay h2 {
+  font-size: clamp(1.3rem, 5vw, 2rem);
+  color: #ffd700;
+}
+
+.overlay p {
+  font-size: clamp(0.9rem, 3vw, 1.1rem);
+}
+
+.btn {
+  padding: 0.7rem 2rem;
+  font-size: clamp(0.9rem, 3vw, 1.1rem);
+  background: linear-gradient(135deg, #e94560, #c23152);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow: 0 4px 12px rgba(233, 69, 96, 0.4);
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(233, 69, 96, 0.5);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+.controls {
+  margin-top: 0.8rem;
+}
+</style>
+</head>
+<body>
+
+<h1>🧩 スライドパズル</h1>
+<div class="info">
+  <span>手数: <strong id="moves">0</strong></span>
+  <span>時間: <strong id="timer">00:00</strong></span>
+</div>
+
+<div class="board-container">
+  <div class="board" id="board"></div>
+  <div class="overlay" id="overlay">
+    <h2>🎉 完成！</h2>
+    <p id="result-text"></p>
+    <button class="btn" id="replay-btn">もう一度遊ぶ</button>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn" id="shuffle-btn">シャッフル</button>
+</div>
+<p style="margin-top:1rem;font-size:0.65rem;opacity:0.35;">&copy; 2026 utausnskareshi</p>
+
+<script>
+/**
+ * スライドパズル（15パズル）
+ * - 1つの絵文字を4×4=16分割し、15ピースで組み立てる
+ * - 50種類の絵文字からランダム選択
+ * - 未完成時はモノクロ、完成でカラーに変化
+ * - PWA対応でオフラインプレイ可能
+ */
+
+/**
+ * 50種類の絵文字候補
+ * 選定基準:
+ *   1. 4×4分割時に全15ピースに絵の部分が含まれること（大きく描画される）
+ *   2. グレースケール表示でも各ピースを見分けられること
+ *      → 内部にコントラスト差・模様・パーツの区別がある絵文字を採用
+ *      → 単色で塗りつぶされた絵文字（🍎🍊等）は除外
+ * ※ランタイムでも各ピースに描画内容があるか検証し、不適格なら再選択する
+ */
+const EMOJIS = [
+  // 動物の顔（模様・耳・目・鼻のコントラストが高く、グレースケールでもパーツ区別可能）
+  '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼',
+  '🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐲',
+  '🐧','🦉','🐺','🐔','🐙',
+  // キャラクター（パーツごとに明暗差が大きい）
+  '😺','😻','🙈','🙉','🙊',
+  '🤡','👹','👺','💀','👽','🤖','👾','🎃',
+  '😈','🥳','🤩',
+  // オブジェクト（模様・線・濃淡変化でピースごとの違いが出る）
+  '⚽','🏀','🌍','🌎','🌏',
+  // 花（花弁・中心部・背景の明暗差がグレースケールで区別しやすい）
+  '🌸','🌺','🌻','🌹',
+  // 果物（内部に種・皮・葉など複数の要素があり濃淡差が出るもの）
+  '🍉','🍇','🍓','🍑',
+];
+
+// 絵文字画像のキャンバスサイズ（高解像度でレンダリング）
+const CANVAS_SIZE = 512;
+const GRID = 4;
+
+// ゲーム状態
+let state = {
+  tiles: [],
+  emptyIdx: 15,
+  moves: 0,
+  timerInterval: null,
+  startTime: null,
+  solved: false,
+  currentEmoji: null,
+  emojiImageUrl: null  // 絵文字をCanvasで描画したdata URL
+};
+
+const boardEl = document.getElementById('board');
+const overlayEl = document.getElementById('overlay');
+const movesEl = document.getElementById('moves');
+const timerEl = document.getElementById('timer');
+const resultEl = document.getElementById('result-text');
+const replayBtn = document.getElementById('replay-btn');
+const shuffleBtn = document.getElementById('shuffle-btn');
+
+/**
+ * 絵文字をCanvasに描画しdata URLを生成する
+ * 各タイルはこの画像のbackground-positionで切り出して表示する
+ */
+function renderEmojiToImage(emoji) {
+  const canvas = document.createElement('canvas');
+  canvas.width = CANVAS_SIZE;
+  canvas.height = CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+
+  /* 背景を塗る（絵文字の周囲が透明にならないよう） */
+  ctx.fillStyle = BG_COLOR;
+  ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+  /* 絵文字を中央に大きく描画（95%サイズで隅まで埋める） */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${CANVAS_SIZE * 0.95}px serif`;
+  ctx.fillText(emoji, CANVAS_SIZE / 2, CANVAS_SIZE / 2);
+
+  return canvas;
+}
+
+/** 背景色（タイルとCanvas共通） */
+const BG_COLOR = '#3a3a5c';
+const BG_R = 0x3a, BG_G = 0x3a, BG_B = 0x5c;
+
+/**
+ * 描画済みCanvasの全15ピース（右下を除く）に絵の部分があるか検証する
+ * 各セルの中央付近をサンプリングし、背景色以外のピクセルがあればOK
+ */
+function verifyAllCellsHaveContent(canvas) {
+  const ctx = canvas.getContext('2d');
+  const cellSize = CANVAS_SIZE / GRID;
+
+  for (let i = 0; i < 15; i++) {
+    const row = Math.floor(i / GRID);
+    const col = i % GRID;
+    const x = Math.floor(col * cellSize);
+    const y = Math.floor(row * cellSize);
+    const size = Math.floor(cellSize);
+
+    /* セル内のピクセルデータを取得 */
+    const imageData = ctx.getImageData(x, y, size, size);
+    const pixels = imageData.data;
+
+    /* 背景色と異なるピクセルが1つでもあるか確認 */
+    let hasContent = false;
+    /* 全ピクセル走査は重いのでストライドを設けてサンプリング */
+    const stride = 4 * 4; // 4ピクセルおきにチェック
+    for (let p = 0; p < pixels.length; p += stride) {
+      const r = pixels[p], g = pixels[p + 1], b = pixels[p + 2];
+      if (Math.abs(r - BG_R) > 8 || Math.abs(g - BG_G) > 8 || Math.abs(b - BG_B) > 8) {
+        hasContent = true;
+        break;
+      }
+    }
+    if (!hasContent) return false;
+  }
+  return true;
+}
+
+/**
+ * 全ピースに描画内容のある絵文字を選んでdata URLを返す
+ * 不適格な絵文字はスキップし、別の候補で再試行する
+ */
+function pickAndRenderEmoji() {
+  const candidates = EMOJIS.filter(e => e !== state.currentEmoji);
+  /* シャッフルしてランダム順に試行 */
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+
+  for (const emoji of candidates) {
+    const canvas = renderEmojiToImage(emoji);
+    if (verifyAllCellsHaveContent(canvas)) {
+      state.currentEmoji = emoji;
+      return canvas.toDataURL('image/png');
+    }
+  }
+  /* フォールバック: 検証を通らなくても最初の候補を使用 */
+  state.currentEmoji = candidates[0];
+  return renderEmojiToImage(candidates[0]).toDataURL('image/png');
+}
+
+/**
+ * パズルを初期化し新しいゲームを開始する
+ */
+function initGame() {
+  clearInterval(state.timerInterval);
+  state.timerInterval = null;
+  state.startTime = null;
+  state.moves = 0;
+  state.solved = false;
+  state.timerMaxed = false;
+  movesEl.textContent = '0';
+  timerEl.textContent = '00:00';
+  overlayEl.classList.remove('show');
+  boardEl.classList.remove('solved');
+
+  // 絵文字を選択しCanvasで画像化（全ピースに描画内容があるか検証済み）
+  state.emojiImageUrl = pickAndRenderEmoji();
+
+  // タイルを正解状態で生成（1〜15, 0=空白）
+  state.tiles = [];
+  for (let i = 1; i <= 15; i++) state.tiles.push(i);
+  state.tiles.push(0);
+  state.emptyIdx = 15;
+
+  // シャッフル
+  shuffle();
+  render();
+}
+
+/**
+ * 解けるシャッフルを行う
+ * 空白タイルを実際に動かすことで常に解ける配置を保証
+ */
+function shuffle() {
+  const directions = [-1, 1, -4, 4];
+  let idx = state.emptyIdx;
+
+  for (let i = 0; i < 200; i++) {
+    const validMoves = directions
+      .map(d => idx + d)
+      .filter(target => {
+        if (target < 0 || target > 15) return false;
+        const row = Math.floor(idx / 4);
+        const targetRow = Math.floor(target / 4);
+        const col = idx % 4;
+        const targetCol = target % 4;
+        if (Math.abs(col - targetCol) > 1) return false;
+        if (Math.abs(row - targetRow) > 1) return false;
+        return true;
+      });
+
+    const target = validMoves[Math.floor(Math.random() * validMoves.length)];
+    state.tiles[idx] = state.tiles[target];
+    state.tiles[target] = 0;
+    idx = target;
+  }
+  state.emptyIdx = idx;
+}
+
+/**
+ * ボードを描画する
+ * 各タイルは絵文字画像の該当部分をbackground-positionで切り出し表示
+ */
+function render() {
+  boardEl.innerHTML = '';
+  state.tiles.forEach((tileNum, idx) => {
+    const div = document.createElement('div');
+    div.classList.add('tile');
+    div.dataset.index = idx;
+
+    if (tileNum === 0) {
+      div.classList.add('empty');
+    } else {
+      // tileNum(1〜15)から元画像上の行・列を算出
+      const srcRow = Math.floor((tileNum - 1) / GRID);
+      const srcCol = (tileNum - 1) % GRID;
+
+      // background-positionをパーセント指定で切り出す
+      // 4分割の場合: 0%, 33.33%, 66.67%, 100%
+      const bgX = srcCol / (GRID - 1) * 100;
+      const bgY = srcRow / (GRID - 1) * 100;
+
+      div.style.backgroundImage = `url(${state.emojiImageUrl})`;
+      div.style.backgroundSize = `${GRID * 100}%`;
+      div.style.backgroundPosition = `${bgX}% ${bgY}%`;
+
+      // タイル番号を小さく表示
+      const numSpan = document.createElement('span');
+      numSpan.classList.add('tile-number');
+      numSpan.textContent = tileNum;
+      div.appendChild(numSpan);
+
+      div.addEventListener('click', () => moveTile(idx));
+    }
+    boardEl.appendChild(div);
+  });
+}
+
+/**
+ * タイルを移動する
+ */
+function moveTile(idx) {
+  if (state.solved) return;
+
+  const row = Math.floor(idx / 4);
+  const col = idx % 4;
+  const emptyRow = Math.floor(state.emptyIdx / 4);
+  const emptyCol = state.emptyIdx % 4;
+
+  const isAdjacent =
+    (Math.abs(row - emptyRow) === 1 && col === emptyCol) ||
+    (Math.abs(col - emptyCol) === 1 && row === emptyRow);
+
+  if (!isAdjacent) return;
+
+  // タイマー開始（初回移動時）
+  if (!state.startTime) {
+    state.startTime = Date.now();
+    state.timerInterval = setInterval(updateTimer, 1000);
+  }
+
+  // タイル交換
+  state.tiles[state.emptyIdx] = state.tiles[idx];
+  state.tiles[idx] = 0;
+  state.emptyIdx = idx;
+
+  // 手数上限（999）を超えなければカウントアップ
+  if (state.moves < MAX_MOVES) {
+    state.moves++;
+    movesEl.textContent = state.moves;
+  }
+
+  render();
+  checkSolved();
+}
+
+/** 手数の上限 */
+const MAX_MOVES = 999;
+/** 時間の上限（99分99秒 = 99*60+99 = 6039秒） */
+const MAX_TIME_SEC = 99 * 60 + 99;
+
+/**
+ * タイマー表示を更新する
+ * 99:99に達したらそれ以上更新せずタイマーを停止する
+ */
+function updateTimer() {
+  if (!state.startTime || state.timerMaxed) return;
+  const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+  if (elapsed >= MAX_TIME_SEC) {
+    timerEl.textContent = '99:99';
+    state.timerMaxed = true;
+    clearInterval(state.timerInterval);
+    return;
+  }
+  const min = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const sec = String(elapsed % 60).padStart(2, '0');
+  timerEl.textContent = `${min}:${sec}`;
+}
+
+/**
+ * パズルが完成したかチェックする
+ */
+function checkSolved() {
+  for (let i = 0; i < 15; i++) {
+    if (state.tiles[i] !== i + 1) return;
+  }
+  state.solved = true;
+  clearInterval(state.timerInterval);
+  boardEl.classList.add('solved');
+
+  const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+  const min = Math.floor(elapsed / 60);
+  const sec = elapsed % 60;
+  const timeStr = min > 0 ? `${min}分${sec}秒` : `${sec}秒`;
+
+  resultEl.textContent = `${state.moves}手 / ${timeStr}でクリア！`;
+
+  setTimeout(() => {
+    overlayEl.classList.add('show');
+  }, 400);
+}
+
+// イベントリスナー
+replayBtn.addEventListener('click', initGame);
+shuffleBtn.addEventListener('click', initGame);
+
+// スワイプ操作対応（モバイル向け）
+let touchStartX = 0;
+let touchStartY = 0;
+
+boardEl.addEventListener('touchstart', (e) => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+boardEl.addEventListener('touchend', (e) => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+
+  const emptyRow = Math.floor(state.emptyIdx / 4);
+  const emptyCol = state.emptyIdx % 4;
+  let targetIdx = -1;
+
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (dx > 0 && emptyCol > 0) targetIdx = state.emptyIdx - 1;
+    else if (dx < 0 && emptyCol < 3) targetIdx = state.emptyIdx + 1;
+  } else {
+    if (dy > 0 && emptyRow > 0) targetIdx = state.emptyIdx - 4;
+    else if (dy < 0 && emptyRow < 3) targetIdx = state.emptyIdx + 4;
+  }
+
+  if (targetIdx >= 0 && targetIdx <= 15) {
+    moveTile(targetIdx);
+  }
+}, { passive: true });
+
+// ゲーム開始
+initGame();
+
+// Service Worker登録（PWA）
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
